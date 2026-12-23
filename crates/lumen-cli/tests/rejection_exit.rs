@@ -169,10 +169,11 @@ fn tcp_listener_exception_stops_the_cli_before_later_timers() {
                 const client = net.connect(port, "127.0.0.1");
                 client.on("error", e => {
                     console.log("listener", e.code);
+                    // Schedule the timer only once the TCP error has arrived.
+                    setTimeout(() => console.log("late"), 0);
                     throw Error("stop");
                 });
                 client.on("close", () => console.log("close"));
-                setTimeout(() => console.log("late"), 100);
             });
         });
     "#);

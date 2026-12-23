@@ -77,12 +77,13 @@ fn dropping_runtime_releases_an_idle_unref_listener() {
     let address = (Ipv4Addr::LOCALHOST, port).into();
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
-        match TcpStream::connect_timeout(&address, Duration::from_millis(200)) {
+        // Windows can take longer to report a refused loopback connection.
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        assert!(!remaining.is_zero(), "listener outlived its runtime");
+        match TcpStream::connect_timeout(&address, remaining) {
             Err(e) if e.kind() == ErrorKind::ConnectionRefused => break,
-            Err(e) => panic!("unexpected connection error: {e}"),
-            Ok(_) => {}
+            Err(e) => panic!("expected connection refusal after runtime drop: {e}"),
+            Ok(_) => sleep(Duration::from_millis(20)),
         }
-        assert!(Instant::now() < deadline, "listener outlived its runtime");
-        sleep(Duration::from_millis(20));
     }
 }
