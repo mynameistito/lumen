@@ -692,7 +692,8 @@ fn op_mkdir(ctx: &mut Ctx, _this: Value, args: &[Value]) -> Result<Value, Value>
     let recursive = matches!(args.get(1), Some(Value::Bool(true)));
     let result = if recursive {
         // `create_dir_all` fails on a trailing `.`, which `components` drops.
-        std::fs::create_dir_all(Path::new(&p).components().collect::<std::path::PathBuf>())
+        let path = Path::new(&p).components().collect::<std::path::PathBuf>();
+        create_dir_recursive(&path)
     } else {
         std::fs::create_dir(&p)
     };
@@ -703,6 +704,26 @@ fn op_mkdir(ctx: &mut Ctx, _this: Value, args: &[Value]) -> Result<Value, Value>
         }
         Err(e) => Err(fs_error(ctx, "mkdir", &p, &e)),
     }
+}
+
+fn create_dir_recursive(path: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        // Win32 resolves ".." before creating anything. Create the prefixes it
+        // would skip, in traversal order, before creating the final directory.
+        let prefixes: Vec<_> = path
+            .ancestors()
+            .filter(|ancestor| {
+                ancestor.components().next_back() == Some(std::path::Component::ParentDir)
+            })
+            .filter_map(Path::parent)
+            .filter(|prefix| prefix.file_name().is_some())
+            .collect();
+        for prefix in prefixes.into_iter().rev() {
+            std::fs::create_dir_all(prefix)?;
+        }
+    }
+    std::fs::create_dir_all(path)
 }
 
 /// `rename(from, to)`.
