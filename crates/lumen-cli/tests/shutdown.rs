@@ -9,9 +9,10 @@ fn normal_exit_finishes_pending_work_and_flushes_partial_output() {
         &script,
         r#"
           const fs = require("node:fs/promises");
+          const path = require("node:path");
           process.stderr.write("pending");
           setTimeout(() => {
-            fs.writeFile(__dirname + "/result.txt", "finished").then(() => {
+            fs.writeFile(path.join(__dirname, "result.txt"), "finished").then(() => {
               process.stdout.write("x".repeat(1024 * 1024));
             });
           }, 1);
