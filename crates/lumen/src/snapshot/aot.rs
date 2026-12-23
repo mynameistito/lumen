@@ -311,6 +311,7 @@ impl Engine {
             let spec = r.str()?;
             let to = r.str()?;
             required.push(to.clone());
+            let from = crate::modules::module_file_url(&from).unwrap_or(from);
             imports.entry(from).or_default().insert(spec, to);
         }
         if r.pos != bytes.len()
@@ -334,7 +335,8 @@ impl Engine {
             let loader = self.interp.module_loader.take();
             self.interp.module_loader = Some(Rc::new(move |spec, from, attr| {
                 if attr.is_none() {
-                    let key = from.strip_prefix("file://").unwrap_or(from);
+                    let url = crate::modules::module_file_url(from);
+                    let key = url.as_deref().unwrap_or(from);
                     if let Some(to) = imports.get(key).and_then(|m| m.get(spec)) {
                         return Some((to.clone(), String::new()));
                     }

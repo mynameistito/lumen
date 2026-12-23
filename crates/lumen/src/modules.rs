@@ -19,6 +19,29 @@ use crate::value::{Object, Property, Value};
 use std::collections::HashMap;
 use std::rc::Rc;
 
+pub(crate) fn module_file_url(key: &str) -> Option<String> {
+    #[cfg(windows)]
+    if std::path::Path::new(key).is_absolute() {
+        let path = key.replace('\\', "/");
+        let path = if let Some(unc) = path.strip_prefix("//?/UNC/") {
+            format!("//{unc}")
+        } else {
+            path.strip_prefix("//?/").unwrap_or(&path).to_owned()
+        };
+        let path = path
+            .replace('%', "%25")
+            .replace('?', "%3F")
+            .replace('#', "%23")
+            .replace(' ', "%20");
+        return Some(if path.starts_with("//") {
+            format!("file:{path}")
+        } else {
+            format!("file:///{path}")
+        });
+    }
+    key.starts_with('/').then(|| format!("file://{key}"))
+}
+
 /// Each realm has its own module map, even when several documents load the same URL.
 pub(crate) struct RealmModuleMap<T> {
     active: Rc<std::cell::Cell<usize>>,
@@ -733,12 +756,9 @@ impl Interp {
     /// plain paths.
     pub(crate) fn build_import_meta(&mut self, key: &str) -> Value {
         let meta = Object::new(None);
-        let is_path = key.starts_with('/');
-        let url = if is_path {
-            format!("file://{key}")
-        } else {
-            key.to_string()
-        };
+        let file_url = module_file_url(key);
+        let is_path = file_url.is_some();
+        let url = file_url.unwrap_or_else(|| key.to_owned());
         {
             let mut b = meta.borrow_mut();
             b.props.insert(

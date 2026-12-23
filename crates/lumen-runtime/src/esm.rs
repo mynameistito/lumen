@@ -89,6 +89,31 @@ pub(crate) fn require_esm(
     ctx.require_module(&key, src)
 }
 
+fn module_path(input: &str) -> std::borrow::Cow<'_, str> {
+    let Some(path) = input.strip_prefix("file://") else {
+        return input.into();
+    };
+    #[cfg(windows)]
+    {
+        // Also accept native paths prefixed with file:// by node:url's shim.
+        if Path::new(path).is_absolute() {
+            return path.into();
+        }
+        let path = path.split_once(['?', '#']).map_or(path, |(path, _)| path);
+        let decoded = path
+            .replace("%20", " ")
+            .replace("%23", "#")
+            .replace("%3F", "?")
+            .replace("%25", "%");
+        if let Some(local) = decoded.strip_prefix('/') {
+            return local.to_owned().into();
+        }
+        format!("//{decoded}").into()
+    }
+    #[cfg(not(windows))]
+    path.into()
+}
+
 fn resolve(
     specifier: &str,
     referrer: &str,
@@ -108,15 +133,15 @@ fn resolve(
 
     // A dynamic import's referrer is `import.meta.url`, a `file://` URL — reduce it (and a
     // `file://` specifier) to a plain path for the filesystem resolver.
-    let referrer = referrer.strip_prefix("file://").unwrap_or(referrer);
-    let specifier = specifier.strip_prefix("file://").unwrap_or(specifier);
-
-    let mapped = if specifier.starts_with("./")
+    let referrer = module_path(referrer);
+    let specifier = module_path(specifier);
+    let (referrer, specifier) = (referrer.as_ref(), specifier.as_ref());
+    let is_file = specifier.starts_with("./")
         || specifier.starts_with("../")
         || specifier.starts_with('/')
-        || specifier.starts_with('#')
-        || specifier.starts_with("node:")
-    {
+        || Path::new(specifier).is_absolute();
+
+    let mapped = if is_file || specifier.starts_with('#') || specifier.starts_with("node:") {
         None
     } else {
         resolve_tsconfig_path(specifier, Path::new(referrer).parent()?)
@@ -129,10 +154,7 @@ fn resolve(
     if matches!(attr_type, Some("json" | "text" | "bytes")) {
         let file = if let Some(file) = mapped {
             file
-        } else if specifier.starts_with("./")
-            || specifier.starts_with("../")
-            || specifier.starts_with('/')
-        {
+        } else if is_file {
             let base = Path::new(referrer).parent()?.join(specifier);
             resolve_file_or_dir(&normalize(&base))?
         } else {
@@ -145,7 +167,7 @@ fn resolve(
         return Some((key, read_raw(&file, attr_type)?));
     }
 
-    if specifier.starts_with("./") || specifier.starts_with("../") || specifier.starts_with('/') {
+    if is_file {
         let base = Path::new(referrer).parent()?.join(specifier);
         let file = resolve_file_or_dir(&normalize(&base))?;
         // A relative `.js` or `.ts` file is CommonJS unless its nearest package.json is `type: module` —

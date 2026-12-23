@@ -2,7 +2,7 @@ use std::{fs, process::Command};
 
 #[test]
 fn register_chains_async_hooks_on_dynamic_import() {
-    let root = std::env::temp_dir().join(format!("lumen-register-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("lumen-register #{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     fs::write(root.join("target.mjs"), "export const value = 1;").unwrap();
     fs::write(
@@ -26,6 +26,7 @@ fn register_chains_async_hooks_on_dynamic_import() {
         root.join("main.mjs"),
         r#"
         import {register} from "node:module";
+        if (!import.meta.url.startsWith("file://")) throw new Error(import.meta.url);
         register("./hooks.mjs", import.meta.url, {data:"alias"});
         const mod = await import("alias");
         console.log(mod.value, mod === await import("./target.mjs"));

@@ -265,13 +265,19 @@ const __registeredHooks = []; // registration order; chains are built newest-out
 // Minimal path <-> file URL translation (symmetric; percent-encodes only what breaks a URL).
 function pathToFileUrl(p) {
   let s = String(p).replace(/\\/g, "/");
+  if (path.sep === "\\") {
+    if (s.startsWith("//?/UNC/")) s = "//" + s.slice(8);
+    else if (s.startsWith("//?/")) s = s.slice(4);
+  }
   if (!s.startsWith("/")) s = "/" + s; // win32 drive form C:/x -> /C:/x
-  return "file://" + s.replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F").replace(/ /g, "%20");
+  const prefix = path.sep === "\\" && s.startsWith("//") ? "file:" : "file://";
+  return prefix + s.replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F").replace(/ /g, "%20");
 }
 function fileUrlToPath(u) {
   let p = String(u).slice("file://".length);
   const q = p.indexOf("?");
   if (q >= 0) p = p.slice(0, q); // a search suffix is legal in a loader URL; the file is the path
+  if (path.sep === "\\" && !p.startsWith("/")) p = "//" + p;
   p = p.replace(/^\/([A-Za-z]:)/, "$1");
   return decodeURIComponent(p);
 }
